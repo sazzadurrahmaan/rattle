@@ -1,0 +1,41 @@
+# Not for merge: runs the nginx and doom examples end to end for the PR that
+# changes their run.sh (openrattles/rattle#97), natively and on the model.
+name: verify x86 examples
+
+on:
+  push:
+    branches: [verify-x86-guest-data]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    name: ${{ matrix.example }} (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [nginx, doom]
+        mode: [native, model]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lean, through elan, and zstd
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq zstd
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: This machine
+        run: |
+          uname -srm
+          grep -m1 'model name' /proc/cpuinfo
+          cat /sys/kernel/security/lsm || true
+          git log --oneline -2
+      - name: run.sh
+        working-directory: x86-model/x86-examples/${{ matrix.example }}
+        env:
+          NATIVE: ${{ matrix.mode == 'native' && '1' || '' }}
+        run: ./run.sh

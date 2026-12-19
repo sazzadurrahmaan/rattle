@@ -47,7 +47,10 @@ echo "Starting Doom."
 cat messages
 
 # The opening screen melt follows the clock, so only the frames after it count.
+# The guest names the frames, so each name stays whole and is never read as an option.
 n=0
-for frame in $(printf '%s\n' SDL_window* | tail -n $frames); do mv "$frame" $((n += 1)).bmp; done
+set -- SDL_window*
+[ $# -le "$frames" ] || shift $(($# - frames))
+for frame; do mv -- "$frame" $((n += 1)).bmp; done
 cat ./?.bmp ./??.bmp | sha256sum | cat - finished | expect
 echo "Open $here/play.html to watch the frames at full size."

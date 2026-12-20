@@ -1,0 +1,65 @@
+# Not for merge: shows TIOCSTI from a guest before and after the change to
+# x86-model/x86-run/confine.c (anthropics/rattle#152), on x86-64 Linux.
+name: verify TIOCSTI
+
+on:
+  push:
+    branches: [verify-tiocsti]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tiocsti:
+    name: x86-run at ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: main, ref: 3237c1496bb7566637d2bacf51c67d8c984d4e56 }
+          - { name: the change, ref: anthropic-bar-tiocsti }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Lean, through elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: This machine
+        run: |
+          uname -srm
+          git log --oneline -1
+          grep -n 'TIOCSTI' x86-model/x86-run/confine.c || echo "confine.c names no TIOCSTI"
+      - name: x86-run's own checks (check.sh builds it with --wfail, boots, and compares runs with native ones)
+        run: sh x86-model/x86-run/check.sh
+      - name: A guest that calls TIOCSTI on its terminal
+        run: |
+          cat > tiocsti.c << 'END'
+          #include <errno.h>
+          #include <stdio.h>
+          #include <string.h>
+          #include <sys/ioctl.h>
+
+          int main(void) {
+            char c = '#';
+            int r = ioctl(0, TIOCSTI, &c);
+            printf("TIOCSTI on the terminal: %s\n", r == 0 ? "accepted" : strerror(errno));
+            return 0;
+          }
+          END
+          gcc -O2 -static -o tiocsti tiocsti.c
+      - name: Let an unprivileged process use TIOCSTI, as some kernels do
+        run: |
+          echo "dev.tty.legacy_tiocsti was $(cat /proc/sys/dev/tty/legacy_tiocsti 2>/dev/null || echo absent)"
+          sudo sysctl -w dev.tty.legacy_tiocsti=1
+      - name: Natively, under a terminal
+        run: script -qec ./tiocsti /dev/null
+      - name: On the model, under a terminal
+        run: |
+          mkdir -p box
+          script -qec "$PWD/x86-model/x86-run/.lake/build/bin/x86-run --box $PWD/box $PWD/tiocsti" /dev/null

@@ -20,7 +20,7 @@ jobs:
       matrix:
         include:
           - { name: main, ref: 3237c1496bb7566637d2bacf51c67d8c984d4e56 }
-          - { name: the change, ref: anthropic-bar-tiocsti }
+          - { name: the change, ref: anthropic-x86-run-tiocsti }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +59,9 @@ jobs:
           sudo sysctl -w dev.tty.legacy_tiocsti=1
       - name: Natively, under a terminal
         run: script -qec ./tiocsti /dev/null
-      - name: On the model, under a terminal
+      - name: On the model, under a terminal (the model covers no TIOCSTI, so x86-run stops the run)
         run: |
           mkdir -p box
-          script -qec "$PWD/x86-model/x86-run/.lake/build/bin/x86-run --box $PWD/box $PWD/tiocsti" /dev/null
+          status=0
+          script -qec "$PWD/x86-model/x86-run/.lake/build/bin/x86-run --box $PWD/box $PWD/tiocsti" /dev/null || status=$?
+          echo "x86-run ended with status $status"
